@@ -1,0 +1,60 @@
+package it.tvlauncher.home.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import it.tvlauncher.home.HomeViewModel
+import it.tvlauncher.home.data.AppEntry
+
+@Composable
+fun LauncherRoot(
+    vm: HomeViewModel,
+    onLaunch: (AppEntry) -> Unit,
+    onOpenSystemSettings: () -> Unit,
+) {
+    val settings by vm.settings.state.collectAsState()
+    val inSettings by vm.showSettings.collectAsState()
+    val apps by vm.visibleApps.collectAsState()
+    val weather by vm.weather.collectAsState()
+    val homePresses by vm.homePresses.collectAsState()
+    val wallpaper = Wallpapers[settings.wallpaper.coerceIn(0, Wallpapers.lastIndex)]
+
+    Box(Modifier.fillMaxSize()) {
+        WallpaperBackground(wallpaper)
+        // A soft shade behind the clock and weather keeps white text readable on any wallpaper.
+        Box(
+            Modifier
+                .fillMaxHeight()
+                .fillMaxWidth(0.55f)
+                .background(Brush.horizontalGradient(listOf(Color(0x80000000), Color.Transparent))),
+        )
+        if (inSettings) {
+            SettingsScreen(vm, wallpaper.accent, onOpenSystemSettings)
+        } else {
+            HomeScreen(
+                apps = apps,
+                weather = weather,
+                place = settings.place,
+                unit = settings.unit,
+                use24h = settings.use24h,
+                accent = wallpaper.accent,
+                homePresses = homePresses,
+                onLaunch = onLaunch,
+                onOpenSettings = { vm.showSettings.value = true },
+            )
+        }
+    }
+
+    BackHandler(enabled = inSettings) { vm.showSettings.value = false }
+    // A launcher has nowhere to go "back" to: swallow it on the home screen.
+    BackHandler(enabled = !inSettings) { }
+}
