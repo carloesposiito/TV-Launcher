@@ -26,6 +26,7 @@ fun LauncherRoot(
     val apps by vm.visibleApps.collectAsState()
     val weather by vm.weather.collectAsState()
     val homePresses by vm.homePresses.collectAsState()
+    val address by vm.address.collectAsState()
     val wallpaper = Wallpapers[settings.wallpaper.coerceIn(0, Wallpapers.lastIndex)]
 
     Box(Modifier.fillMaxSize()) {
@@ -43,6 +44,7 @@ fun LauncherRoot(
             HomeScreen(
                 apps = apps,
                 weather = weather,
+                address = address,
                 place = settings.place,
                 unit = settings.unit,
                 use24h = settings.use24h,

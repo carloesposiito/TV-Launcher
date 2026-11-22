@@ -65,6 +65,7 @@ private val Ita: Locale = Locale.ITALIAN
 fun HomeScreen(
     apps: List<AppEntry>,
     weather: WeatherUi,
+    address: String?,
     place: Place,
     unit: TempUnit,
     use24h: Boolean,
@@ -86,7 +87,15 @@ fun HomeScreen(
         ) {
             Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.SpaceBetween) {
                 ClockBlock(use24h)
-                WeatherBlock(weather, place, unit)
+                Column {
+                    WeatherBlock(weather, place, unit)
+                    Text(
+                        address ?: "Rete non connessa",
+                        color = Color.White.copy(alpha = 0.4f),
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
         }
         Box(

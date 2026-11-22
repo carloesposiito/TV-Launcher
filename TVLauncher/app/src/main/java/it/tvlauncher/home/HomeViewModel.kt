@@ -9,6 +9,7 @@ import it.tvlauncher.home.data.AppOrdering
 import it.tvlauncher.home.data.AppRepository
 import it.tvlauncher.home.data.SettingsStore
 import it.tvlauncher.home.data.TempUnit
+import it.tvlauncher.home.network.DeviceAddress
 import it.tvlauncher.home.weather.Place
 import it.tvlauncher.home.weather.Weather
 import it.tvlauncher.home.weather.WeatherClient
@@ -72,6 +73,11 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
     private val _weather = MutableStateFlow<WeatherUi>(WeatherUi.Loading)
     val weather: StateFlow<WeatherUi> = _weather.asStateFlow()
 
+    private val _address = MutableStateFlow<String?>(null)
+    /** "ip[:port]" of this box on the LAN, or null when offline. */
+    val address: StateFlow<String?> = _address.asStateFlow()
+    private val stopWatchingAddress = DeviceAddress.watch(app) { _address.value = it }
+
     val showSettings = MutableStateFlow(false)
 
     /** Bumped each time the HOME button brings the launcher forward, to reset focus to the first app. */
@@ -93,6 +99,10 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
                 }
             }
         }
+    }
+
+    override fun onCleared() {
+        stopWatchingAddress()
     }
 
     fun refreshApps() {
