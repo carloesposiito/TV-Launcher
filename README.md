@@ -1,131 +1,17 @@
-<p align="center">
-  <img src="Extra/Immagini/TVLauncher_Logo.png" alt="TVLauncher" width="120">
-</p>
-
 # TVLauncher
 
-**[Italiano](#italiano)** · **[English](#english)**
+[🇮🇹 Italiano](README.it.md) · 🇬🇧 English
 
----
+**An Android TV launcher with TVAirCast built in: share one TV's screen, with sound, to the other TVs on your network and to any phone or PC browser.**
 
-## Italiano
+The stock launcher of a cheap Android TV box is a grid of icons. This project replaces it with a clean home screen (clock, weather,
+apps, all driven by the remote) and adds a screen-sharing feature that needs no cloud, no account and no extra hardware. Every TV
+running it can share its screen and watch the others. A phone only needs a browser. Everything is written in Kotlin with
+Jetpack Compose, and the streaming uses nothing but the Android framework: no third-party libraries.
 
-Launcher per Android TV e box Android, scritto in Kotlin con Jetpack Compose. Oltre alla home con orologio, meteo e app, include **TVAirCast**: trasmette lo schermo di una TV (video e audio) alle altre TV con lo stesso launcher e a qualsiasi smartphone o PC tramite il browser.
+![Home with the TVAirCast button](Extra/Immagini/Screenshots/TVLauncher_Home.png)
 
-### Funzionalità principali
-
-- **Home per TV**: orologio e data, meteo a 5 giorni, griglia delle app con navigazione da telecomando.
-- **App su misura**: nascondi le app che non ti servono, mostra o nascondi le app per telefono, scegli lo sfondo, i gradi (°C/°F) e l'orologio a 12 o 24 ore.
-- **Meteo per la tua città**: ricerca del luogo dalle impostazioni, dati da Open-Meteo, ultimo dato salvato se la rete cade.
-- **TVAirCast, trasmetti lo schermo**: ogni TV può trasmettere (Sender) e guardare (Receiver). Si trasmette anche l'app in primo piano, per esempio Kodi, con video H.264 e audio AAC.
-- **Ricerca automatica delle TV**: le TV che trasmettono compaiono in una lista con il loro nome. Il nome è modificabile e parte da quello di Android. In alternativa si scrive l'IP.
-- **Guarda da smartphone o PC, senza app**: apri `http://IP-DELLA-TV:8767` nel browser.
-- **Più spettatori insieme**: fino a 4 TV e browser contemporaneamente. Uno spettatore lento non rallenta gli altri.
-- **Stato sempre visibile**: sulla home compare "Trasmettendo su IP:porta" con il numero di spettatori e un pallino rosso che pulsa.
-- **Sincronia audio/video regolabile**: sul Receiver le frecce sinistra e destra spostano il ritardo del video a passi di 50 ms. Il valore resta salvato su ogni TV.
-- **Aggiornamenti senza perdere le impostazioni**: si installa sopra la versione precedente con `adb install -r`.
-
-### Screenshot
-
-| Home con il tasto TVAirCast | Pagina Trasmissione schermo |
-|:---:|:---:|
-| ![Home](Extra/Immagini/Screenshots/TVLauncher_Home.png) | ![Trasmissione schermo](Extra/Immagini/Screenshots/TVLauncher_Trasmissione.png) |
-
-| Home mentre si trasmette (1 spettatore) | Pagina durante la trasmissione |
-|:---:|:---:|
-| ![Home in onda](Extra/Immagini/Screenshots/TVLauncher_Home_InOnda.png) | ![Trasmissione in onda](Extra/Immagini/Screenshots/TVLauncher_Trasmissione_InOnda.png) |
-
-| Cosa vede il Receiver |
-|:---:|
-| ![Receiver](Extra/Immagini/Screenshots/TVLauncher_Receiver.png) |
-
-### Come si usa TVAirCast
-
-**Trasmettere** (TV che condivide lo schermo)
-
-1. Dalla home apri il tasto **TVAirCast** (accanto a Impostazioni).
-2. Controlla il nome della TV nel primo campo, poi scegli **Trasmetti questo schermo → Avvia**.
-3. Conferma la richiesta di sistema ("Avvia adesso"). Android la chiede a ogni trasmissione.
-4. Premi Home e apri l'app da condividere. Sulla home resta la scritta "Trasmettendo su…".
-5. Per fermare, torna in TVAirCast e premi **Ferma**.
-
-**Guardare da un'altra TV** (con TVAirCast installato)
-
-1. Apri **TVAirCast**: sotto "TV che trasmettono ora" compaiono le TV in onda. Scegline una per guardarla.
-2. Se la lista è vuota, scrivi l'IP della TV nel campo in basso e premi **Guarda**.
-3. Con le frecce sinistra e destra regoli la sincronia dell'audio. **Indietro** chiude.
-
-**Guardare da smartphone o PC**
-
-1. Collega il dispositivo alla stessa rete Wi-Fi.
-2. Apri nel browser l'indirizzo mostrato sulla TV, per esempio `http://192.168.1.3:8767`.
-3. Tocca **Attiva l'audio**: il browser blocca l'audio automatico. Toccando il video vai a schermo intero.
-
-### Installazione
-
-Scarica l'APK da [`Extra/Build`](Extra/Build) e installalo sulla TV:
-
-```bash
-adb connect IP-DELLA-TV:5555
-adb install -r "Extra/Build/TVLauncher V1.0.0.0 cast.apk"
-# facoltativo: concede subito il permesso audio, usato solo per catturare l'audio delle app
-adb shell pm grant it.tvlauncher.home android.permission.RECORD_AUDIO
-```
-
-`-r` aggiorna senza cancellare le impostazioni, a patto che l'APK sia firmato con la stessa chiave della versione già installata. Per usarlo come launcher predefinito premi Home sulla TV e scegli TVLauncher.
-
-### Compilare
-
-Servono JDK 17 o superiore (va bene quello di Android Studio) e l'SDK Android.
-
-```bash
-cd TVLauncher
-./gradlew testDebugUnitTest lintDebug   # test e lint
-./gradlew assembleRelease               # APK in app/build/outputs/apk/release/
-```
-
-La firma release legge `keystore.properties` e `release.jks`, esclusi dal repository. Senza questi file l'APK release non è firmato.
-
-### Come funziona (in breve)
-
-```
-App in primo piano
-   │  MediaProjection + AudioPlaybackCapture
-   ▼
-Codifica H.264 + AAC (una sola volta)
-   ▼
-CastHub: una coda per ogni spettatore
-   ├─ TCP 8765 ── TV con TVAirCast (protocollo a frame, MediaCodec)
-   └─ HTTP 8767 ─ browser (fMP4 con Media Source Extensions)
-
-UDP 8766: la TV che trasmette risponde a "chi sta trasmettendo?" con nome e porta
-```
-
-| Porta | Protocollo | Uso |
-|---|---|---|
-| 8765 | TCP | Flusso video e audio verso le altre TV |
-| 8766 | UDP | Ricerca delle TV che trasmettono (nome e porta) |
-| 8767 | TCP / HTTP | Pagina web e flusso fMP4 per i browser |
-
-Pacchetti principali, in `TVLauncher/app/src/main/java/it/tvlauncher/home/cast/`: `protocol` (frame), `sender` (cattura, codifica, `CastHub`), `receiver` (decodifica e riproduzione), `discovery` (ricerca UDP), `web` (server HTTP e muxer fMP4).
-
-### Note e limiti
-
-- **Nessuna password**: chi è sulla stessa rete e conosce l'indirizzo può guardare lo schermo mentre si trasmette. Usalo solo su una rete di cui ti fidi. La scritta sulla home e il pallino rosso mostrano sempre quando si sta trasmettendo.
-- **Contenuti protetti**: le app con DRM o `FLAG_SECURE` mostrano uno schermo nero. Alcune app bloccano anche la cattura dell'audio.
-- **Audio**: serve Android 10 o superiore e il permesso `RECORD_AUDIO`. Senza, si trasmette solo il video.
-- **Qualità**: 720p a 30 fps e 3 Mbps. Con più spettatori il Wi-Fi del Sender è il limite.
-- **Errore al primo avvio** (`0x80001001`): su alcune TV il decoder fallisce alla prima connessione dopo l'avvio. Premendo di nuovo **Guarda** funziona.
-- **Android 11 o superiore**: il launcher dichiara `<queries>` nel manifest, altrimenti non vedrebbe le altre app installate.
-- Le TV Android senza la schermata di consenso della cattura schermo non possono trasmettere. Possono comunque guardare.
-
----
-
-## English
-
-An Android TV and Android box launcher written in Kotlin with Jetpack Compose. Besides the home screen with clock, weather and apps, it includes **TVAirCast**: it streams one TV's screen (video and audio) to the other TVs running the same launcher, and to any phone or PC through the browser.
-
-### Key features
+## Key features
 
 - **TV home screen**: clock and date, 5-day weather, app grid you can drive with a remote control.
 - **Made to measure**: hide the apps you do not need, show or hide phone-style apps, pick a wallpaper, °C/°F and a 12 or 24-hour clock.
@@ -138,83 +24,86 @@ An Android TV and Android box launcher written in Kotlin with Jetpack Compose. B
 - **Adjustable audio/video sync**: on the Receiver, the left and right arrows move the video delay in 50 ms steps. The value is saved on each TV.
 - **Updates keep your settings**: install over the previous version with `adb install -r`.
 
-### Screenshots
+## The home screen
 
-| Home with the TVAirCast button | Screen sharing page |
-|:---:|:---:|
-| ![Home](Extra/Immagini/Screenshots/TVLauncher_Home.png) | ![Screen sharing](Extra/Immagini/Screenshots/TVLauncher_Trasmissione.png) |
+Clock and weather on the left, apps on the right. The last two tiles are always **TVAirCast** and **Settings**.
 
-| Home while sharing (1 viewer) | Page while sharing |
-|:---:|:---:|
-| ![Home on air](Extra/Immagini/Screenshots/TVLauncher_Home_InOnda.png) | ![Sharing on air](Extra/Immagini/Screenshots/TVLauncher_Trasmissione_InOnda.png) |
+| Not sharing | Sharing, one viewer |
+|---|---|
+| ![Home](Extra/Immagini/Screenshots/TVLauncher_Home.png) | ![Home on air](Extra/Immagini/Screenshots/TVLauncher_Home_InOnda.png) |
 
-| What the Receiver sees |
-|:---:|
-| ![Receiver](Extra/Immagini/Screenshots/TVLauncher_Receiver.png) |
+- **Clock and date**, 24-hour or 12-hour.
+- **Weather** for the town you pick: current temperature, today's minimum and maximum, and the next four days. If the network is down it shows
+  the last data it saved, marked as old.
+- **App grid** with every app that has a TV or phone launcher entry, in alphabetical order. The focus highlight is made for a remote control.
+- **IP address** of the TV under the weather (with the ADB port when ADB over TCP is on).
+- **Sharing status** under the IP while the TV is sharing: a pulsing red dot, "Trasmettendo su 192.168.1.3:8767" and the number of viewers.
+  The same red dot sits on the TVAirCast tile.
 
-*The interface text is in Italian.*
+The app interface is in Italian.
 
-### Using TVAirCast
+## TVAirCast
 
-**Share** (the TV whose screen you want to share)
+The **TVAirCast** tile opens the screen sharing page. Every TV that has the launcher can both share and watch.
 
-1. On the home screen open the **TVAirCast** button (next to Settings).
-2. Check the TV name in the first field, then choose **Trasmetti questo schermo → Avvia** (share this screen → start).
-3. Accept the system prompt ("Avvia adesso"). Android asks every time you start.
-4. Press Home and open the app you want to share. The home screen keeps showing "Trasmettendo su…".
-5. To stop, go back to TVAirCast and press **Ferma** (stop).
+![Screen sharing page](Extra/Immagini/Screenshots/TVLauncher_Trasmissione.png)
 
-**Watch from another TV** (with TVAirCast installed)
+### Share this screen
 
-1. Open **TVAirCast**: the TVs on air appear under "TV che trasmettono ora". Pick one to watch it.
-2. If the list is empty, type the TV's IP in the bottom field and press **Guarda** (watch).
-3. Use the left and right arrows to tune the audio sync. **Back** closes the viewer.
+1. Check the **TV name** in the first field. It starts from the Android device name and you can change it. It is what other TVs see in their list.
+2. Choose **Trasmetti questo schermo → Avvia** (share this screen → start) and accept the system prompt. Android asks every time you start.
+3. Press Home and open the app you want to share. The home screen keeps showing that you are on air.
+4. To stop, go back to TVAirCast and press **Ferma** (stop).
 
-**Watch from a phone or PC**
+### Watch from another TV
 
-1. Connect the device to the same Wi-Fi network.
-2. Open the address shown on the TV in the browser, for example `http://192.168.1.3:8767`.
-3. Tap **Attiva l'audio** (turn on audio): browsers block autoplay sound. Tap the video for full screen.
+- **From the list**: under "TV che trasmettono ora" (TVs sharing now) you see every TV on the network that is sharing, under its own name.
+  The list refreshes by itself. Pick one to watch it full screen.
+- **By IP**: if the list is empty (for example the router isolates Wi-Fi clients), type the TV's IP in the bottom field and press **Guarda** (watch).
+  The last IP is remembered.
+- **Sync**: the left and right arrows tune the video delay in 50 ms steps, from 0 to 1 s, so the picture lines up with the sound.
+  The value is saved on each TV. **Back** closes the viewer.
 
-### Installation
+![Sharing page while on air](Extra/Immagini/Screenshots/TVLauncher_Trasmissione_InOnda.png)
 
-Get the APK from [`Extra/Build`](Extra/Build) and install it on the TV:
+### Watch from a phone or PC
 
-```bash
-adb connect TV-IP:5555
-adb install -r "Extra/Build/TVLauncher V1.0.0.0 cast.apk"
-# optional: grants the audio permission up front, used only to capture app audio
-adb shell pm grant it.tvlauncher.home android.permission.RECORD_AUDIO
-```
+Connect the device to the same Wi-Fi and open the address shown on the TV, for example `http://192.168.1.3:8767`.
+The page plays video and audio with nothing to install. Browsers block autoplay sound, so tap **Attiva l'audio** (turn on audio) once.
+Tap the video for full screen. The page stays close to the live edge: if the browser falls behind, it jumps forward.
 
-`-r` updates without wiping settings, as long as the APK is signed with the same key as the installed version. To make it the default launcher, press Home on the TV and choose TVLauncher.
+What the Receiver shows (here from an emulator watching a real TV):
 
-### Building
+![Receiver](Extra/Immagini/Screenshots/TVLauncher_Receiver.png)
 
-You need JDK 17 or newer (the one bundled with Android Studio works) and the Android SDK.
+## Under the hood
 
-```bash
-cd TVLauncher
-./gradlew testDebugUnitTest lintDebug   # tests and lint
-./gradlew assembleRelease               # APK in app/build/outputs/apk/release/
-```
+**Capture without root.** `MediaProjection` mirrors the screen to a `VirtualDisplay` that feeds a `MediaCodec` H.264 encoder directly
+(720p, 30 fps, 3 Mbps). `AudioPlaybackCapture` takes the sound the apps play, not the microphone, and an AAC-LC encoder (48 kHz stereo,
+128 kbps) packs it. Both are encoded once, whoever is watching. Audio needs Android 10 or newer.
 
-The release signing reads `keystore.properties` and `release.jks`, both excluded from the repository. Without them the release APK is unsigned.
+**One stream, many viewers.** `CastHub` hands every encoded frame to a `Viewer` per connection. Each viewer has its own bounded queue
+(`ClientQueue`) and its own writer thread, so the encoder never waits for the network. When a slow viewer falls behind, its backlog is dropped, a keyframe
+is requested and it rejoins from there: a phone on a weak Wi-Fi link cannot stall the TV.
 
-### How it works (in short)
+**Two ways to watch.** TVs use a small framed protocol over TCP (`[type][flags][pts][length][payload]`, big endian) and decode with
+`MediaCodec` straight onto a `SurfaceView`. Browsers get fragmented MP4 over a never-ending HTTP response: `Fmp4Muxer` writes the init
+segment (`avcC`, `esds`) and one `moof`+`mdat` per frame, and the page feeds it to Media Source Extensions. WebCodecs would be simpler, but
+browsers only enable it on HTTPS, and a TV on a home network has no certificate. Audio and video share one monotonic clock, so the browser keeps them in sync by itself.
 
-```
-App in front
-   │  MediaProjection + AudioPlaybackCapture
-   ▼
-H.264 + AAC encoding (once)
-   ▼
-CastHub: one queue per viewer
-   ├─ TCP 8765 ── TVs running TVAirCast (framed protocol, MediaCodec)
-   └─ HTTP 8767 ─ browsers (fMP4 with Media Source Extensions)
+**Sync on the TV.** The Receiver shows each video frame as soon as it is decoded, and audio takes a longer path (queue, AAC decoder, `AudioTrack`).
+The video frames therefore wait in a small queue for the delay you set, so picture and sound meet.
 
-UDP 8766: the sharing TV answers "who is sharing?" with its name and port
-```
+**Finding the TVs.** While a TV shares, it listens on UDP 8766. A Receiver sends a broadcast query (twice per scan, to `255.255.255.255` and to the subnet
+broadcast) and every sharing TV answers directly with its name and video port. `PeerList` keeps a TV in the list for a few seconds after
+its last answer so a lost packet does not make it blink. The reply format is strict: wrong magic bytes, version or port are ignored.
+
+**Android 11 or newer.** An app can only see the others if it asks. The manifest declares the TV and phone launcher intents in `<queries>`,
+otherwise the home would show only a few apps.
+
+**Tested.** The parts with no Android dependencies are plain classes with JUnit tests: frame protocol, discovery packets, subnet broadcast,
+fMP4 muxer (box structure, offsets, durations, audio continuity), viewer queue (keyframe wait, overflow), status text, device name,
+video delay limits, app ordering, weather parser and device address.
 
 | Port | Protocol | Use |
 |---|---|---|
@@ -222,14 +111,75 @@ UDP 8766: the sharing TV answers "who is sharing?" with its name and port
 | 8766 | UDP | Discovery of the TVs that are sharing (name and port) |
 | 8767 | TCP / HTTP | Web page and fMP4 stream for browsers |
 
-Main packages, under `TVLauncher/app/src/main/java/it/tvlauncher/home/cast/`: `protocol` (frames), `sender` (capture, encoding, `CastHub`), `receiver` (decoding and playback), `discovery` (UDP discovery), `web` (HTTP server and fMP4 muxer).
+## Project layout
 
-### Notes and limits
+```
+TVLauncher/
+  app/src/main/
+    assets/cast_viewer.html          the page browsers open
+    java/it/tvlauncher/home/
+      MainActivity.kt                home activity, screen-capture consent, permissions
+      HomeViewModel.kt               apps, weather, address, settings state
+      cast/
+        Cast.kt, CastStatus.kt       ports, quality, "sharing" state, status text
+        DeviceName.kt                default TV name from Android
+        protocol/                    frames, reader and writer, hello message
+        sender/                      CaptureService, AudioCapture, CastHub and its viewers
+        receiver/                    CastPlayerActivity, CastPlayer, AudioPlayer
+        discovery/                   UDP packets, responder, scanner, peer list
+        web/                         HTTP server and fMP4 muxer
+      data/                          app list, ordering, settings store
+      network/                       device address
+      weather/                       Open-Meteo client and parser
+      ui/                            HomeScreen, SettingsScreen, LauncherRoot, status indicator
+  app/src/test/                      JUnit tests
+Extra/
+  Build/                             compiled APKs
+  Immagini/                          logo and screenshots
+```
 
-- **No password**: anyone on the same network who knows the address can watch your screen while you share. Use it only on a network you trust. The home screen text and the red dot always show when you are sharing.
-- **Protected content**: apps that use DRM or `FLAG_SECURE` show a black screen. Some apps also block audio capture.
-- **Audio**: needs Android 10 or newer and the `RECORD_AUDIO` permission. Without them only video is shared.
-- **Quality**: 720p at 30 fps and 3 Mbps. With several viewers the Sender's Wi-Fi is the limit.
-- **First-connection error** (`0x80001001`): on some TVs the decoder fails on the first connection after launch. Pressing **Guarda** again works.
-- **Android 11 or newer**: the launcher declares `<queries>` in its manifest, otherwise it could not see the other installed apps.
-- Android TVs without the screen-capture consent dialog cannot share. They can still watch.
+## Build and install
+
+You need JDK 17 or later and the Android SDK (minSdk 26, targetSdk 34).
+
+1. Open the `TVLauncher` folder in Android Studio, or from the command line:
+   ```bash
+   cd TVLauncher
+   ./gradlew testDebugUnitTest lintDebug
+   ./gradlew assembleRelease
+   ```
+2. The release APK is at `TVLauncher/app/build/outputs/apk/release/app-release.apk`; a ready-made copy is in
+   [`Extra/Build`](Extra/Build). Release signing reads `keystore.properties` and `release.jks`, both left out of the repository:
+   without them the APK is unsigned.
+3. Install it on the TV:
+   ```bash
+   adb connect TV-IP:5555
+   adb install -r "Extra/Build/TVLauncher V1.0.0.0 cast.apk"
+   # optional: grants the audio permission up front, used only to capture app audio
+   adb shell pm grant it.tvlauncher.home android.permission.RECORD_AUDIO
+   ```
+   `-r` updates without wiping the settings, as long as the APK is signed with the same key as the installed one.
+4. Press Home on the TV and choose **TVLauncher** → "Always". The original launcher stays installed.
+
+## Settings
+
+From the home screen, the **Impostazioni** tile (Settings). The **TVAirCast** tile opens the sharing page directly, and the same page is also reachable from the settings.
+
+- **Luogo del meteo** (weather place): search a town by name.
+- **Temperatura**: °C or °F. **Orologio**: 12 or 24 hours. **Sfondo**: wallpaper.
+- **App visibili**: hide or show each app. **App per telefono**: show or hide apps that have no TV launcher entry.
+- **Trasmissione schermo** (screen sharing): TV name, start and stop, TVs sharing now, manual IP.
+- **Impostazioni di sistema**: shortcut to the Android settings (network, sound, screen).
+
+## Status
+
+A personal project, in use on a couple of TVs and a box. The home, the sharing and the browser page work, but a few things are worth knowing:
+
+- **No password.** Anyone on the same network who knows the address can watch while you share. Use it only on a network you trust.
+  The red dot and the text on the home screen always show when you are on air.
+- **Protected content.** Apps that use DRM or `FLAG_SECURE` show a black screen, and some apps block audio capture.
+- **Audio** needs Android 10 or newer and the `RECORD_AUDIO` permission. Without them only video is shared.
+- **Quality** is fixed at 720p, 30 fps, 3 Mbps. With several viewers the Sender's Wi-Fi is the limit.
+- **First connection error** (`0x80001001`): on some TVs the hardware decoder fails on the first connection after launch. Pressing **Guarda** again works.
+- **Screen capture consent**: Android asks every time you start, and a TV without that dialog cannot share. It can still watch.
+- **Browser sync**: audio and video are stamped on the same clock so the browser can line them up, but the offset has not been measured.
