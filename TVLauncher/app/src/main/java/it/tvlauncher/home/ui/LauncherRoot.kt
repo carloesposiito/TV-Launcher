@@ -20,6 +20,9 @@ fun LauncherRoot(
     vm: HomeViewModel,
     onLaunch: (AppEntry) -> Unit,
     onOpenSystemSettings: () -> Unit,
+    onStartCast: () -> Unit,
+    onStopCast: () -> Unit,
+    onWatchCast: (host: String, port: Int) -> Unit,
 ) {
     val settings by vm.settings.state.collectAsState()
     val inSettings by vm.showSettings.collectAsState()
@@ -39,7 +42,7 @@ fun LauncherRoot(
                 .background(Brush.horizontalGradient(listOf(Color(0x80000000), Color.Transparent))),
         )
         if (inSettings) {
-            SettingsScreen(vm, wallpaper.accent, onOpenSystemSettings)
+            SettingsScreen(vm, wallpaper.accent, onOpenSystemSettings, onStartCast, onStopCast, onWatchCast)
         } else {
             HomeScreen(
                 apps = apps,

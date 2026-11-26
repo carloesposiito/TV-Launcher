@@ -3,6 +3,12 @@
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- Screen casting: foreground service of type mediaProjection plus its notification. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Needed by AudioPlaybackCapture, which records app audio, not the microphone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
     <!-- Runs on Android TV and on generic boxes without leanback or a touchscreen. -->
     <uses-feature android:name="android.software.leanback" android:required="false" />
@@ -36,5 +42,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <activity
+            android:name=".cast.receiver.CastPlayerActivity"
+            android:exported="false"
+            android:theme="@style/Theme.TVLauncher"
+            android:configChanges="keyboard|keyboardHidden|navigation|orientation|screenSize|screenLayout|uiMode|density|locale|layoutDirection" />
+
+        <service
+            android:name=".cast.sender.CaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection" />
     </application>
 </manifest>

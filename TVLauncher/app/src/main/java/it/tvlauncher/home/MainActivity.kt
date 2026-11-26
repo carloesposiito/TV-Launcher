@@ -1,25 +1,69 @@
 package it.tvlauncher.home
 
+import android.Manifest
 import android.content.ActivityNotFoundException
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionManager
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import it.tvlauncher.home.cast.DeviceName
+import it.tvlauncher.home.cast.receiver.CastPlayerActivity
+import it.tvlauncher.home.cast.sender.CaptureService
 import it.tvlauncher.home.data.AppEntry
 import it.tvlauncher.home.ui.LauncherRoot
 
 class MainActivity : ComponentActivity() {
     private val vm: HomeViewModel by viewModels()
+
+    /** System consent dialog for screen capture; on OK the service starts streaming. */
+    private val capturePermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
+        val data = r.data
+        if (r.resultCode == RESULT_OK && data != null) {
+            val name = vm.settings.state.value.deviceName.ifBlank { DeviceName.default(this) }
+            CaptureService.start(this, r.resultCode, data, name)
+        } else {
+            Toast.makeText(this, "Trasmissione non autorizzata", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    /** Audio capture needs RECORD_AUDIO. Whatever the answer, the stream starts: denied means video only. */
+    private val audioPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (!granted) Toast.makeText(this, "Senza permesso audio trasmetto solo il video", Toast.LENGTH_LONG).show()
+        launchCaptureConsent()
+    }
+
+    private fun requestCapture() {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (granted || Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            launchCaptureConsent()
+        } else {
+            audioPermission.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    private fun launchCaptureConsent() {
+        val mpm = getSystemService(MediaProjectionManager::class.java)
+        try {
+            capturePermission.launch(mpm.createScreenCaptureIntent())
+        } catch (e: ActivityNotFoundException) {
+            // Some TV firmwares ship without the consent screen.
+            Toast.makeText(this, "Questa TV non supporta la cattura dello schermo", Toast.LENGTH_LONG).show()
+        }
+    }
 
     /** Keeps the grid in sync when apps are installed, updated or removed. */
     private val packageReceiver = object : BroadcastReceiver() {
@@ -30,7 +74,14 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         hideSystemBars()
         setContent {
-            LauncherRoot(vm, onLaunch = ::launch, onOpenSystemSettings = ::openSystemSettings)
+            LauncherRoot(
+                vm,
+                onLaunch = ::launch,
+                onOpenSystemSettings = ::openSystemSettings,
+                onStartCast = ::requestCapture,
+                onStopCast = { CaptureService.stop(this) },
+                onWatchCast = { host, port -> startActivity(CastPlayerActivity.intent(this, host, port)) },
+            )
         }
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_PACKAGE_ADDED)

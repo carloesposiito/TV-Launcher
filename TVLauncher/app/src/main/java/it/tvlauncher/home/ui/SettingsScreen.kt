@@ -1,5 +1,6 @@
 package it.tvlauncher.home.ui
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -37,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -46,27 +48,46 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import it.tvlauncher.home.HomeViewModel
 import it.tvlauncher.home.SearchState
+import it.tvlauncher.home.cast.Cast
+import it.tvlauncher.home.cast.DeviceName
+import it.tvlauncher.home.cast.discovery.CastPeer
+import it.tvlauncher.home.cast.discovery.DiscoveryScanner
+import it.tvlauncher.home.cast.discovery.PeerList
 import it.tvlauncher.home.data.TempUnit
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.withContext
 
 private enum class Page(val title: String) {
     Menu("Impostazioni"),
     Place("Luogo del meteo"),
     Apps("App visibili"),
     Wallpaper("Sfondo"),
+    Cast("Trasmissione schermo"),
 }
 
 @Composable
-fun SettingsScreen(vm: HomeViewModel, accent: Color, onOpenSystemSettings: () -> Unit) {
+fun SettingsScreen(
+    vm: HomeViewModel,
+    accent: Color,
+    onOpenSystemSettings: () -> Unit,
+    onStartCast: () -> Unit,
+    onStopCast: () -> Unit,
+    onWatchCast: (host: String, port: Int) -> Unit,
+) {
     var page by remember { mutableStateOf(Page.Menu) }
     // Registered after the root handler, so it wins and steps back one page first.
     BackHandler(enabled = page != Page.Menu) {
@@ -87,6 +108,7 @@ fun SettingsScreen(vm: HomeViewModel, accent: Color, onOpenSystemSettings: () ->
             Page.Place -> PlacePage(vm, accent) { page = Page.Menu }
             Page.Apps -> AppsPage(vm, accent)
             Page.Wallpaper -> WallpaperPage(vm, accent)
+            Page.Cast -> CastPage(vm, accent, onStartCast, onStopCast, onWatchCast)
         }
     }
 }
@@ -97,6 +119,7 @@ private fun Menu(vm: HomeViewModel, accent: Color, onOpenSystemSettings: () -> U
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
 
+    val sending by Cast.sending.collectAsState()
     val hiddenCount = s.hidden.size
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
         item { SettingRow("Luogo del meteo", s.place.display, accent, { go(Page.Place) }, Modifier.focusRequester(first)) }
@@ -117,8 +140,118 @@ private fun Menu(vm: HomeViewModel, accent: Color, onOpenSystemSettings: () -> U
                 vm.settings.update { it.copy(showPhoneApps = !it.showPhoneApps) }
             })
         }
+        item { SettingRow("Trasmissione schermo", if (sending) "In corso" else "Spenta", accent, { go(Page.Cast) }) }
         item { SettingRow("Impostazioni di sistema", "Rete, audio, schermo", accent, onOpenSystemSettings) }
     }
+}
+
+@Composable
+private fun CastPage(
+    vm: HomeViewModel,
+    accent: Color,
+    onStart: () -> Unit,
+    onStop: () -> Unit,
+    onWatch: (host: String, port: Int) -> Unit,
+) {
+    val context = LocalContext.current
+    val sending by Cast.sending.collectAsState()
+    val address by vm.address.collectAsState()
+    val saved by vm.settings.state.collectAsState()
+    val ownIp = address?.substringBefore(':')
+    var host by remember { mutableStateOf(saved.castHost) }
+    // Blank in the settings means "not customised": show the Android name, which is what gets sent.
+    var name by remember { mutableStateOf(saved.deviceName.ifBlank { DeviceName.default(context) }) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(Unit) { runCatching { first.requestFocus() } }
+
+    // Ask the LAN who is sharing while this page is open. Cancelled when the page closes.
+    val peerList = remember { PeerList(PEER_TTL_MS) }
+    var peers by remember { mutableStateOf(emptyList<CastPeer>()) }
+    LaunchedEffect(Unit) {
+        while (isActive) {
+            val found = withContext(Dispatchers.IO) { runCatching { DiscoveryScanner.scan(context) }.getOrDefault(emptyList()) }
+            peers = peerList.update(found, SystemClock.elapsedRealtime()).filter { it.host != ownIp }
+            delay(SCAN_PAUSE_MS)
+        }
+    }
+
+    LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
+        item { Hint("Nome di questa TV, visibile sulle altre") }
+        item {
+            CastTextField(name, "Nome della TV", KeyboardType.Text, first) {
+                name = it.take(DeviceName.MAX_CHARS)
+                vm.settings.update { s -> s.copy(deviceName = name.trim()) }
+            }
+        }
+        item { Hint("Questa TV: ${ownIp ?: "non connessa"}") }
+        item {
+            SettingRow("Trasmetti questo schermo", if (sending) "Ferma" else "Avvia", accent, { if (sending) onStop() else onStart() })
+        }
+        item { Hint(if (peers.isEmpty()) "Cerco TV che trasmettono…" else "TV che trasmettono ora") }
+        items(peers, key = { it.host }) { p ->
+            SettingRow(p.name, p.host, accent, {
+                vm.settings.update { it.copy(castHost = p.host) }
+                onWatch(p.host, p.port)
+            })
+        }
+        item { Hint("Oppure scrivi l'IP di una TV") }
+        item { CastTextField(host, "IP della TV, es. 192.168.1.20", KeyboardType.Uri) { host = it } }
+        item {
+            SettingRow("Guarda", host.trim().ifEmpty { "—" }, accent, {
+                val h = host.trim()
+                if (h.isNotEmpty()) {
+                    vm.settings.update { it.copy(castHost = h) }
+                    onWatch(h, Cast.PORT)
+                }
+            })
+        }
+    }
+}
+
+private const val SCAN_PAUSE_MS = 800L
+private const val PEER_TTL_MS = 6_000L
+
+@Composable
+private fun CastTextField(
+    value: String,
+    placeholder: String,
+    keyboard: KeyboardType,
+    focusRequester: FocusRequester? = null,
+    onChange: (String) -> Unit,
+) {
+    val focus = LocalFocusManager.current
+    BasicTextField(
+        value = value,
+        onValueChange = onChange,
+        singleLine = true,
+        textStyle = TextStyle(color = Color.White, fontSize = 28.sp),
+        cursorBrush = SolidColor(Color.White),
+        keyboardOptions = KeyboardOptions(keyboardType = keyboard, imeAction = ImeAction.Done),
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
+            // The text field swallows D-pad keys; move focus explicitly.
+            .onPreviewKeyEvent { e ->
+                if (e.type != KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                when (e.key) {
+                    Key.DirectionDown -> focus.moveFocus(FocusDirection.Down)
+                    Key.DirectionUp -> focus.moveFocus(FocusDirection.Up)
+                    else -> false
+                }
+            },
+        decorationBox = { inner ->
+            Box(
+                Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(Color.White.copy(alpha = 0.14f))
+                    .padding(horizontal = 22.dp, vertical = 16.dp),
+            ) {
+                if (value.isEmpty()) Text(placeholder, color = Color.White.copy(alpha = 0.5f), fontSize = 28.sp)
+                inner()
+            }
+        },
+    )
 }
 
 @Composable

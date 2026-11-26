@@ -20,6 +20,10 @@ data class SettingsState(
     val wallpaper: Int = 0,
     val hidden: Set<String> = emptySet(),
     val showPhoneApps: Boolean = true,
+    /** Last Sender address typed in the cast page. */
+    val castHost: String = "",
+    /** Name shown on other TVs. Blank = use the Android device name. */
+    val deviceName: String = "",
 )
 
 /** Settings in SharedPreferences, exposed as a flow so the UI follows every change. */
@@ -49,6 +53,8 @@ class SettingsStore(private val prefs: SharedPreferences) {
             wallpaper = prefs.getInt(K_WALLPAPER, d.wallpaper),
             hidden = prefs.getStringSet(K_HIDDEN, null)?.toSet() ?: d.hidden,
             showPhoneApps = prefs.getBoolean(K_PHONE_APPS, d.showPhoneApps),
+            castHost = prefs.getString(K_CAST_HOST, null) ?: d.castHost,
+            deviceName = prefs.getString(K_DEVICE_NAME, null) ?: d.deviceName,
         )
     }
 
@@ -64,6 +70,8 @@ class SettingsStore(private val prefs: SharedPreferences) {
             .putInt(K_WALLPAPER, s.wallpaper)
             .putStringSet(K_HIDDEN, HashSet(s.hidden)) // SharedPreferences must get a fresh set
             .putBoolean(K_PHONE_APPS, s.showPhoneApps)
+            .putString(K_CAST_HOST, s.castHost)
+            .putString(K_DEVICE_NAME, s.deviceName)
             .apply()
     }
 
@@ -78,5 +86,7 @@ class SettingsStore(private val prefs: SharedPreferences) {
         const val K_WALLPAPER = "wallpaper"
         const val K_HIDDEN = "hidden"
         const val K_PHONE_APPS = "show_phone_apps"
+        const val K_CAST_HOST = "cast_host"
+        const val K_DEVICE_NAME = "device_name"
     }
 }
