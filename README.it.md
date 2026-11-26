@@ -1,4 +1,4 @@
-# TVLauncher
+# TV Launcher
 
 🇮🇹 Italiano · [🇬🇧 English](README.md)
 
@@ -154,12 +154,12 @@ Servono JDK 17 o superiore e l'SDK Android (minSdk 26, targetSdk 34).
 3. Installalo sulla TV:
    ```bash
    adb connect IP-DELLA-TV:5555
-   adb install -r "Extra/Build/TVLauncher V1.0.0.0 cast.apk"
+   adb install -r "Extra/Build/TV Launcher V1.0.0.0 cast.apk"
    # facoltativo: concede subito il permesso audio, usato solo per catturare l'audio delle app
    adb shell pm grant it.tvlauncher.home android.permission.RECORD_AUDIO
    ```
    `-r` aggiorna senza cancellare le impostazioni, a patto che l'APK sia firmato con la stessa chiave di quello installato.
-4. Premi Home sulla TV e scegli **TVLauncher** → "Sempre". Il launcher originale resta installato.
+4. Premi Home sulla TV e scegli **TV Launcher** → "Sempre". Il launcher originale resta installato.
 
 ## Impostazioni
 

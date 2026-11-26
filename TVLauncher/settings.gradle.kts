@@ -14,5 +14,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "TVLauncher"
+rootProject.name = "TV Launcher"
 include(":app")
