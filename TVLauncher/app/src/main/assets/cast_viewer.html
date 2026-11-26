@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>Schermo della TV</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; color: #fff; font-family: system-ui, sans-serif; }
+  video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #msg { position: fixed; left: 0; right: 0; top: 0; padding: 14px 16px; font-size: 16px;
+         background: rgba(0, 0, 0, .65); text-align: center; }
+  #msg[hidden], #audio[hidden] { display: none; }
+  #audio { position: fixed; right: 14px; bottom: 14px; padding: 12px 18px; border: 0; border-radius: 24px;
+           font-size: 16px; background: #fff; color: #000; }
+</style>
+</head>
+<body>
+<video id="v" autoplay muted playsinline></video>
+<div id="msg">Connessione…</div>
+<button id="audio" hidden>Attiva l'audio</button>
+<script>
+"use strict";
+const video = document.getElementById("v");
+const msg = document.getElementById("msg");
+const audioBtn = document.getElementById("audio");
+
+const say = (text) => { msg.textContent = text || ""; msg.hidden = !text; };
+
+audioBtn.onclick = () => { video.muted = false; video.play().catch(() => {}); audioBtn.hidden = true; };
+video.onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else if (video.requestFullscreen) video.requestFullscreen().catch(() => {});
+};
+
+async function run() {
+  const res = await fetch("/live.mp4", { cache: "no-store" });
+  if (res.status === 503) throw new Error("La TV non sta ancora trasmettendo. Riprova tra poco.");
+  if (!res.ok) throw new Error("Errore " + res.status);
+
+  const codecs = res.headers.get("X-Codecs");
+  const mime = 'video/mp4; codecs="' + codecs + '"';
+  if (!window.MediaSource || !MediaSource.isTypeSupported(mime)) throw new Error("Questo browser non può riprodurre il flusso.");
+
+  const source = new MediaSource();
+  video.src = URL.createObjectURL(source);
+  await new Promise((ok) => source.addEventListener("sourceopen", ok, { once: true }));
+  const buffer = source.addSourceBuffer(mime);
+
+  const queue = [];
+  const pump = () => {
+    if (buffer.updating || !queue.length) return;
+    try { buffer.appendBuffer(queue.shift()); }
+    catch (e) { if (e.name === "QuotaExceededError") trim(true); else throw e; }
+  };
+  // Keep about 10 s behind the picture at most, so a long session never fills the browser's memory.
+  const trim = (force) => {
+    if (buffer.updating || !video.buffered.length) return;
+    const start = video.buffered.start(0);
+    const keepFrom = video.currentTime - (force ? 2 : 10);
+    if (keepFrom > start) buffer.remove(start, keepFrom);
+  };
+  buffer.addEventListener("updateend", () => { trim(false); pump(); });
+
+  audioBtn.hidden = !String(codecs).includes("mp4a");
+  const reader = res.body.getReader();
+
+  // Stay close to the live edge: if the browser lags behind, jump forward.
+  const follow = setInterval(() => {
+    if (!video.buffered.length) return;
+    const end = video.buffered.end(video.buffered.length - 1);
+    if (end - video.currentTime > 0.8) video.currentTime = end - 0.25;
+    if (video.paused) video.play().catch(() => {});
+  }, 500);
+
+  say("");
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      queue.push(value);
+      pump();
+    }
+  } finally {
+    clearInterval(follow);
+  }
+  throw new Error("La trasmissione è terminata.");
+}
+
+async function main() {
+  try {
+    await run();
+  } catch (e) {
+    say(e.message || String(e));
+    video.removeAttribute("src");
+    msg.onclick = () => location.reload();
+    msg.textContent += " (tocca per riprovare)";
+  }
+}
+main();
+</script>
+</body>
+</html>

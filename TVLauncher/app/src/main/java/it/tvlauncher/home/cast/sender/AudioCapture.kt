@@ -48,18 +48,21 @@ class AudioCapture private constructor(
         val pcm = ByteArray(PCM_CHUNK)
         val info = MediaCodec.BufferInfo()
         var samples = 0L
+        var startUs = -1L
         try {
             record.startRecording()
             while (running) {
                 val n = record.read(pcm, 0, pcm.size)
                 if (n < 0) break
                 if (n == 0) continue
+                // Same clock as the video encoder (monotonic microseconds), so a browser can line them up.
+                if (startUs < 0) startUs = System.nanoTime() / 1000 - (n / BYTES_PER_SAMPLE_FRAME) * 1_000_000L / Cast.AUDIO_SAMPLE_RATE
                 val i = encoder.dequeueInputBuffer(10_000)
                 if (i >= 0) {
                     val buf = encoder.getInputBuffer(i) ?: continue
                     buf.clear()
                     buf.put(pcm, 0, n)
-                    encoder.queueInputBuffer(i, 0, n, samples * 1_000_000L / Cast.AUDIO_SAMPLE_RATE, 0)
+                    encoder.queueInputBuffer(i, 0, n, startUs + samples * 1_000_000L / Cast.AUDIO_SAMPLE_RATE, 0)
                     samples += n / BYTES_PER_SAMPLE_FRAME
                 }
                 drain(info)

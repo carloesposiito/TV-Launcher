@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import it.tvlauncher.home.HomeViewModel
 import it.tvlauncher.home.SearchState
 import it.tvlauncher.home.cast.Cast
+import it.tvlauncher.home.cast.CastStatus
 import it.tvlauncher.home.cast.DeviceName
 import it.tvlauncher.home.cast.discovery.CastPeer
 import it.tvlauncher.home.cast.discovery.DiscoveryScanner
@@ -88,11 +89,13 @@ fun SettingsScreen(
     onStopCast: () -> Unit,
     onWatchCast: (host: String, port: Int) -> Unit,
 ) {
-    var page by remember { mutableStateOf(Page.Menu) }
+    // Opened from the TVAirCast tile: start on the cast page and let Back return straight to the home screen.
+    val fromCastTile = remember { vm.takeCastStart() }
+    var page by remember { mutableStateOf(if (fromCastTile) Page.Cast else Page.Menu) }
     // Registered after the root handler, so it wins and steps back one page first.
     BackHandler(enabled = page != Page.Menu) {
         vm.clearSearch()
-        page = Page.Menu
+        if (fromCastTile && page == Page.Cast) vm.showSettings.value = false else page = Page.Menu
     }
 
     Column(
@@ -155,9 +158,10 @@ private fun CastPage(
 ) {
     val context = LocalContext.current
     val sending by Cast.sending.collectAsState()
+    val viewers by Cast.viewers.collectAsState()
     val address by vm.address.collectAsState()
     val saved by vm.settings.state.collectAsState()
-    val ownIp = address?.substringBefore(':')
+    val ownIp = CastStatus.ip(address)
     var host by remember { mutableStateOf(saved.castHost) }
     // Blank in the settings means "not customised": show the Android name, which is what gets sent.
     var name by remember { mutableStateOf(saved.deviceName.ifBlank { DeviceName.default(context) }) }
@@ -178,14 +182,19 @@ private fun CastPage(
     LazyColumn(verticalArrangement = Arrangement.spacedBy(12.dp), contentPadding = PaddingValues(vertical = 8.dp)) {
         item { Hint("Nome di questa TV, visibile sulle altre") }
         item {
-            CastTextField(name, "Nome della TV", KeyboardType.Text, first) {
+            // No initial focus here: focusing a text field pops the on-screen keyboard open on a TV.
+            CastTextField(name, "Nome della TV", KeyboardType.Text) {
                 name = it.take(DeviceName.MAX_CHARS)
                 vm.settings.update { s -> s.copy(deviceName = name.trim()) }
             }
         }
         item { Hint("Questa TV: ${ownIp ?: "non connessa"}") }
+        if (sending && ownIp != null) item { CastStatusLine(ownIp, viewers) }
         item {
-            SettingRow("Trasmetti questo schermo", if (sending) "Ferma" else "Avvia", accent, { if (sending) onStop() else onStart() })
+            SettingRow(
+                "Trasmetti questo schermo", if (sending) "Ferma" else "Avvia", accent,
+                { if (sending) onStop() else onStart() }, focusRequester = first,
+            )
         }
         item { Hint(if (peers.isEmpty()) "Cerco TV che trasmettono…" else "TV che trasmettono ora") }
         items(peers, key = { it.host }) { p ->

@@ -80,6 +80,17 @@ class HomeViewModel(app: Application) : AndroidViewModel(app) {
 
     val showSettings = MutableStateFlow(false)
 
+    private var castFirst = false
+
+    /** Opens the settings straight on the cast page (the TVAirCast tile on the home screen). */
+    fun openCast() {
+        castFirst = true
+        showSettings.value = true
+    }
+
+    /** True once if the settings were opened by [openCast]; the settings screen starts on the cast page. */
+    fun takeCastStart(): Boolean = castFirst.also { castFirst = false }
+
     /** Bumped each time the HOME button brings the launcher forward, to reset focus to the first app. */
     private val _homePresses = MutableStateFlow(0)
     val homePresses: StateFlow<Int> = _homePresses.asStateFlow()

@@ -8,6 +8,9 @@ object Cast {
     /** Fixed in the first version; NSD will announce a free port later. */
     const val PORT = 8765
 
+    /** HTTP port: the page and the fragmented MP4 stream for browsers. */
+    const val WEB_PORT = 8767
+
     /** UDP port where a sharing TV answers "who is sharing?" queries. */
     const val DISCOVERY_PORT = 8766
 
@@ -38,5 +41,14 @@ object Cast {
 
     internal fun setSending(value: Boolean) {
         _sending.value = value
+    }
+
+    private val _viewers = MutableStateFlow(0)
+
+    /** How many TVs and browsers are watching right now. */
+    val viewers: StateFlow<Int> = _viewers.asStateFlow()
+
+    internal fun setViewers(value: Int) {
+        _viewers.value = value
     }
 }

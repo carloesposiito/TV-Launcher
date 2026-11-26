@@ -31,7 +31,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -43,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import it.tvlauncher.home.WeatherUi
+import it.tvlauncher.home.cast.CastStatus
 import it.tvlauncher.home.data.AppEntry
 import it.tvlauncher.home.data.TempUnit
 import it.tvlauncher.home.weather.DayForecast
@@ -71,7 +74,10 @@ fun HomeScreen(
     use24h: Boolean,
     accent: Color,
     homePresses: Int,
+    sending: Boolean,
+    viewers: Int,
     onLaunch: (AppEntry) -> Unit,
+    onOpenCast: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     Row(
@@ -95,6 +101,8 @@ fun HomeScreen(
                         fontSize = 13.sp,
                         modifier = Modifier.padding(top = 6.dp),
                     )
+                    val ip = CastStatus.ip(address)
+                    if (sending && ip != null) CastStatusLine(ip, viewers, Modifier.padding(top = 6.dp))
                 }
             }
         }
@@ -103,7 +111,7 @@ fun HomeScreen(
                 .weight(1f)
                 .fillMaxHeight(),
         ) {
-            AppGrid(apps, accent, homePresses, onLaunch, onOpenSettings)
+            AppGrid(apps, accent, homePresses, sending, onLaunch, onOpenCast, onOpenSettings)
         }
     }
 }
@@ -203,7 +211,9 @@ private fun AppGrid(
     apps: List<AppEntry>,
     accent: Color,
     homePresses: Int,
+    sending: Boolean,
     onLaunch: (AppEntry) -> Unit,
+    onOpenCast: () -> Unit,
     onOpenSettings: () -> Unit,
 ) {
     val first = remember { FocusRequester() }
@@ -232,12 +242,19 @@ private fun AppGrid(
                 focusRequester = if (isFirst) first else null,
             ) { focused -> TileContent(app.label, focused) { AppIcon(app) } }
         }
+        item(key = "__aircast__") {
+            FocusSurface(
+                accent = accent,
+                onClick = onOpenCast,
+                modifier = Modifier.aspectRatio(1f),
+                focusRequester = if (apps.isEmpty()) first else null,
+            ) { focused -> TileContent("TVAirCast", focused) { CastIcon(sending) } }
+        }
         item(key = "__settings__") {
             FocusSurface(
                 accent = accent,
                 onClick = onOpenSettings,
                 modifier = Modifier.aspectRatio(1f),
-                focusRequester = if (apps.isEmpty()) first else null,
             ) { focused -> TileContent("Impostazioni", focused) { GearIcon() } }
         }
     }
@@ -274,6 +291,44 @@ private fun AppIcon(app: AppEntry) {
         Image(icon, contentDescription = null, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize(0.92f))
     } else {
         Text(app.label.take(1).uppercase(), color = Color.White, fontSize = 36.sp, fontWeight = FontWeight.Light)
+    }
+}
+
+/** A screen with broadcast waves coming out of its corner; a pulsing red dot while sharing. */
+@Composable
+private fun CastIcon(sending: Boolean) {
+    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier
+                .fillMaxSize(0.66f)
+                .drawBehind {
+                    val w = size.width
+                    val h = size.height
+                    val stroke = size.minDimension * 0.08f
+                    drawRoundRect(
+                        Color.White,
+                        topLeft = Offset(stroke / 2, h * 0.14f),
+                        size = Size(w - stroke, h * 0.72f),
+                        cornerRadius = CornerRadius(stroke * 1.6f),
+                        style = Stroke(stroke),
+                    )
+                    val origin = Offset(w * 0.18f, h * 0.78f)
+                    for (i in 1..3) {
+                        val r = size.minDimension * 0.16f * i
+                        drawArc(
+                            Color.White,
+                            startAngle = 270f,
+                            sweepAngle = 90f,
+                            useCenter = false,
+                            topLeft = Offset(origin.x - r, origin.y - r),
+                            size = Size(2 * r, 2 * r),
+                            style = Stroke(stroke, cap = StrokeCap.Round),
+                        )
+                    }
+                    drawCircle(Color.White, stroke * 0.9f, origin)
+                },
+        )
+        if (sending) PulsingDot(Modifier.align(Alignment.TopEnd).padding(top = 2.dp, end = 2.dp), size = 14.dp)
     }
 }
 

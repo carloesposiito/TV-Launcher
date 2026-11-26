@@ -27,32 +27,26 @@ import it.tvlauncher.home.cast.Cast
 import it.tvlauncher.home.cast.discovery.DiscoveryResponder
 import it.tvlauncher.home.cast.protocol.Frame
 import it.tvlauncher.home.cast.protocol.FrameType
-import it.tvlauncher.home.cast.protocol.FrameWriter
-import it.tvlauncher.home.cast.protocol.Hello
+import it.tvlauncher.home.cast.web.WebServer
 import java.io.IOException
 import java.net.ServerSocket
-import java.net.Socket
 
 /**
- * Captures the screen with MediaProjection, encodes it as H.264 and serves it to one Receiver at a time.
- * Video only for now.
+ * Captures the screen with MediaProjection, encodes it as H.264 (+ AAC) once and hands the result to a
+ * [CastHub], which serves TVs on [Cast.PORT] and browsers on [Cast.WEB_PORT].
  */
 class CaptureService : Service() {
     private var projection: MediaProjection? = null
     private var display: VirtualDisplay? = null
     private var encoder: MediaCodec? = null
     private var server: ServerSocket? = null
-    private val threads = mutableListOf<Thread>()
-
-    @Volatile private var running = false
-    private val lock = Any()
-    private var client: Socket? = null // guarded by lock
-    private var writer: FrameWriter? = null // guarded by lock
-    private var config: ByteArray? = null // guarded by lock
-    private var audioConfig: ByteArray? = null // guarded by lock
     private var audio: AudioCapture? = null
     private var responder: DiscoveryResponder? = null
-    @Volatile private var needKey = false
+    private var web: WebServer? = null
+    private val threads = mutableListOf<Thread>()
+    private val hub = CastHub(::requestKeyFrame)
+
+    @Volatile private var running = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -96,7 +90,7 @@ class CaptureService : Service() {
             setInteger(MediaFormat.KEY_BIT_RATE, Cast.BITRATE)
             setInteger(MediaFormat.KEY_FRAME_RATE, Cast.FPS)
             setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-            // A still screen produces no frames; repeat the last one so a new Receiver is never stuck.
+            // A still screen produces no frames; repeat the last one so a new viewer is never stuck.
             setLong(MediaFormat.KEY_REPEAT_PREVIOUS_FRAME_AFTER, 500_000L)
             setInteger(MediaFormat.KEY_PRIORITY, 0) // real time
         }
@@ -111,16 +105,21 @@ class CaptureService : Service() {
             DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR, surface, null, null,
         )
 
-        audio = createAudio(mp) // decided before the first Receiver, so Hello tells the truth
+        audio = createAudio(mp)
+        hub.hasAudio = audio != null // decided before the first viewer, so what they are told is true
 
         running = true
         server = ServerSocket(Cast.PORT).also { it.reuseAddress = true }
         threads += Thread({ acceptLoop(server!!) }, "cast-accept").also { it.start() }
         threads += Thread({ drainLoop(enc) }, "cast-encode").also { it.start() }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) audio?.start() // audio is null before Android 10
-        // Discovery is a bonus: if its port is taken, sharing still works by IP.
+
+        // Discovery and the web page are extras: if their ports are taken, TVs can still connect by IP.
         responder = runCatching { DiscoveryResponder(deviceName, Cast.PORT).also { it.start() } }
             .onFailure { Log.w(TAG, "discovery off", it) }
+            .getOrNull()
+        web = runCatching { WebServer(this, hub).also { it.start() } }
+            .onFailure { Log.w(TAG, "web page off", it) }
             .getOrNull()
         Cast.setSending(true)
     }
@@ -131,11 +130,8 @@ class CaptureService : Service() {
         return try {
             AudioCapture.create(
                 this, mp,
-                onConfig = { bytes ->
-                    synchronized(lock) { audioConfig = bytes }
-                    send(Frame(FrameType.AudioConfig, 0, 0, bytes))
-                },
-                onFrame = { bytes, pts -> send(Frame(FrameType.Audio, 0, pts, bytes)) },
+                onConfig = hub::setAudioConfig,
+                onFrame = { bytes, pts -> hub.publish(Frame(FrameType.Audio, 0, pts, bytes)) },
             )
         } catch (e: Exception) {
             Log.w(TAG, "no audio", e)
@@ -150,29 +146,8 @@ class CaptureService : Service() {
             } catch (e: IOException) {
                 break
             }
-            try {
-                s.tcpNoDelay = true
-                synchronized(lock) {
-                    closeClientLocked()
-                    val w = FrameWriter(s.getOutputStream())
-                    val hasAudio = audio != null
-                    val hello = Hello(
-                        Hello.VERSION, Cast.WIDTH, Cast.HEIGHT,
-                        if (hasAudio) Cast.AUDIO_SAMPLE_RATE else 0,
-                        if (hasAudio) Cast.AUDIO_CHANNELS else 0,
-                    )
-                    w.write(Frame(FrameType.Hello, 0, 0, hello.encode()))
-                    config?.let { w.write(Frame(FrameType.VideoConfig, 0, 0, it)) }
-                    audioConfig?.let { w.write(Frame(FrameType.AudioConfig, 0, 0, it)) }
-                    client = s
-                    writer = w
-                    needKey = true
-                }
-                // The Receiver can only start on a keyframe.
-                encoder?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) })
-            } catch (e: IOException) {
-                runCatching { s.close() }
-            }
+            runCatching { s.tcpNoDelay = true }
+            if (!hub.add(TvViewer(s))) runCatching { s.close() } // too many viewers
         }
     }
 
@@ -194,41 +169,26 @@ class CaptureService : Service() {
             enc.releaseOutputBuffer(i, false)
 
             if (flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG != 0) {
-                synchronized(lock) { config = bytes }
-                send(Frame(FrameType.VideoConfig, 0, 0, bytes))
+                hub.setVideoConfig(bytes)
             } else {
                 val key = flags and MediaCodec.BUFFER_FLAG_KEY_FRAME != 0
-                if (needKey && !key) continue
-                if (key) needKey = false
-                send(Frame(FrameType.Video, if (key) Frame.FLAG_KEY else 0, pts, bytes))
+                hub.publish(Frame(FrameType.Video, if (key) Frame.FLAG_KEY else 0, pts, bytes))
             }
         }
     }
 
-    private fun send(frame: Frame) {
-        synchronized(lock) {
-            val w = writer ?: return
-            try {
-                w.write(frame)
-            } catch (e: IOException) {
-                closeClientLocked() // Receiver left; wait for the next one
-            }
-        }
-    }
-
-    private fun closeClientLocked() {
-        runCatching { writer?.write(Frame(FrameType.Bye)) }
-        runCatching { client?.close() }
-        client = null
-        writer = null
+    /** Viewers can only start on a keyframe: ask the encoder for one now instead of waiting up to a second. */
+    private fun requestKeyFrame() {
+        runCatching { encoder?.setParameters(Bundle().apply { putInt(MediaCodec.PARAMETER_KEY_REQUEST_SYNC_FRAME, 0) }) }
     }
 
     override fun onDestroy() {
         running = false
         Cast.setSending(false)
         runCatching { responder?.stop() }
+        runCatching { web?.stop() }
         runCatching { server?.close() }
-        synchronized(lock) { closeClientLocked() }
+        hub.closeAll()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) runCatching { audio?.stop() }
         threads.forEach { runCatching { it.join(500) } }
         runCatching { display?.release() }

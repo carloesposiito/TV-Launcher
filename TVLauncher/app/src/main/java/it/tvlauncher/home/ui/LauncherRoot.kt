@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import it.tvlauncher.home.HomeViewModel
+import it.tvlauncher.home.cast.Cast
 import it.tvlauncher.home.data.AppEntry
 
 @Composable
@@ -30,6 +31,8 @@ fun LauncherRoot(
     val weather by vm.weather.collectAsState()
     val homePresses by vm.homePresses.collectAsState()
     val address by vm.address.collectAsState()
+    val sending by Cast.sending.collectAsState()
+    val viewers by Cast.viewers.collectAsState()
     val wallpaper = Wallpapers[settings.wallpaper.coerceIn(0, Wallpapers.lastIndex)]
 
     Box(Modifier.fillMaxSize()) {
@@ -53,7 +56,10 @@ fun LauncherRoot(
                 use24h = settings.use24h,
                 accent = wallpaper.accent,
                 homePresses = homePresses,
+                sending = sending,
+                viewers = viewers,
                 onLaunch = onLaunch,
+                onOpenCast = vm::openCast,
                 onOpenSettings = { vm.showSettings.value = true },
             )
         }
