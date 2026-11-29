@@ -15,6 +15,7 @@ import android.media.MediaFormat
 import android.media.projection.MediaProjection
 import android.media.projection.MediaProjectionManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import android.os.Bundle
 import android.os.IBinder
 import android.util.Log
@@ -199,8 +200,10 @@ class CaptureService : Service() {
     }
 
     private fun notification(): Notification {
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(NotificationChannel(CHANNEL, "Trasmissione schermo", NotificationManager.IMPORTANCE_LOW))
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val nm = getSystemService(NotificationManager::class.java)
+            nm.createNotificationChannel(NotificationChannel(CHANNEL, "Trasmissione schermo", NotificationManager.IMPORTANCE_LOW))
+        }
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_launcher)
             .setContentTitle("Trasmissione schermo in corso")
@@ -223,7 +226,7 @@ class CaptureService : Service() {
                 .putExtra(EXTRA_RESULT_CODE, resultCode)
                 .putExtra(EXTRA_DATA, data)
                 .putExtra(EXTRA_NAME, deviceName)
-            context.startForegroundService(i)
+            ContextCompat.startForegroundService(context, i)
         }
 
         fun stop(context: Context) {

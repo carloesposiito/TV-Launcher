@@ -3,6 +3,7 @@ package it.tvlauncher.home.cast.receiver
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
+import android.os.Build
 import android.media.MediaCodec
 import android.media.MediaFormat
 import android.util.Log
@@ -49,7 +50,9 @@ class AudioPlayer(sampleRate: Int, channels: Int, config: ByteArray) {
             )
             .setBufferSizeInBytes(minBuffer) // smallest buffer = least audio delay; the feeder thread keeps it full
             .setTransferMode(AudioTrack.MODE_STREAM)
-            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            .apply {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
+            }
             .build()
         track.play()
         thread = Thread(::loop, "cast-audio-play").also { it.start() }

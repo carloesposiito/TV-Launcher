@@ -11,8 +11,8 @@ android {
 
     defaultConfig {
         applicationId = "it.tvlauncher.home"
-        // Android 8+: covers current TV boxes and sticks, and gives java.time without desugaring.
-        minSdk = 26
+        // Android 7.1+: covers older TV boxes. java.time needs core library desugaring below API 26.
+        minSdk = 25
         targetSdk = 34
         versionCode = 1
         versionName = "1.0.0.0"
@@ -50,6 +50,7 @@ android {
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
+        isCoreLibraryDesugaringEnabled = true
     }
 }
 
@@ -61,6 +62,8 @@ dependencies {
     implementation(libs.androidx.compose.foundation)
     implementation(libs.androidx.compose.material3)
     implementation(libs.kotlinx.coroutines.android)
+
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
 
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
